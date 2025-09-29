@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="utf-8" />
+  <title>Kvalitetssystem – Råd og veiledning</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin:20px; background:#f4f6f9; color:#222; }
+
+    header {
+      background: linear-gradient(90deg, #14532d, #228B22, #b8860b);
+      color: #fff;
+      padding: 36px 20px;
+      text-align: center;
+      font-size: 34px;
+      font-weight: 900;
+      border-radius: 14px;
+      margin-bottom: 25px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+    header span {
+      display:block;
+      font-size:22px;
+      font-weight:600;
+      margin-top:10px;
+      text-transform:none;
+    }
+
+    .question { background:#fff; padding:12px; margin-bottom:10px; border-radius:6px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+    .answer-btn { margin:6px 6px 6px 0; padding:10px 14px; border:none; border-radius:6px; cursor:pointer; opacity:.9; }
+    .answer-btn.selected { outline:3px solid #000; opacity:1; }
+    .answer-ja { background:#4caf50; color:#fff; }
+    .answer-nei { background:#e53935; color:#fff; }
+    .answer-delvis { background:#fbc02d; color:#111; }
+    .answer-irrelevant { background:#9e9e9e; color:#fff; }
+    .save-btn { padding:10px 14px; background:#0b7; color:#fff; border:none; border-radius:6px; cursor:pointer; margin-top:10px; }
+    .export-btn { padding:10px 14px; background:#189; color:#fff; border:none; border-radius:6px; cursor:pointer; margin-top:10px; margin-right:8px; }
+    #userList { margin-top:12px; background:#fff; padding:10px; border-radius:6px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+    .block-summary { margin-top:12px; padding:12px; background:#f8f9ff; border-radius:6px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+
+    .block-row {
+      display: flex;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .block-row canvas {
+      width: 100px !important;
+      height: 100px !important;
+      margin-right: 14px;
+    }
+
+    footer { margin-top:18px; font-size:13px; color:#666; text-align:center; }
+  </style>
+</head>
+<body>
+
+<header>⭐ KVALITETSSYSTEM – RÅD OG VEILEDNING ⭐<br>
+<span>✅ Utviklet av Settar Al-Jabri ✅</span></header>
+
+<h2>Registrering</h2>
+<label>Brukernavn / ID
+  <input type="text" id="username" placeholder="Skriv navn eller ID" />
+</label>
+
+<div id="questions"></div>
+<button class="save-btn" onclick="saveData()">💾 Lagre svar</button>
+
+<div id="userList"></div>
+<hr/>
+
+<div id="dashboard">
+  <h3>Dashboard – samlet (alle brukere)</h3>
+  <canvas id="resultChart" width="600" height="300"></canvas>
+  <div id="allSummary" class="block-summary"></div>
+</div>
+
+<div style="margin-top:12px;">
+  <button class="export-btn" onclick="exportCSV()">⬇ Last ned CSV</button>
+  <button class="export-btn" onclick="exportPDF()">📄 Last ned PDF</button>
+  <button class="export-btn" onclick="exportJSON()">🗂️ Last ned JSON</button>
+  <label class="export-btn" style="cursor:pointer;">
+    📤 Last opp JSON
+    <input type="file" id="jsonFileInput" accept=".json" style="display:none" onchange="importJSON(event)" />
+  </label>
+</div>
+
+<footer>Utviklet av Settar Al-Jabri</footer>
+
+<script>
+/* === Alle spørsmål (5 bolker) === */
+const questions = [
+  // Tilgjengelighet (4)
+  "Har vi rutiner for å identifisere brukere med økonomiske problemer, også når de ikke selv ber om tjenesten?",
+  "Får alle som henvender seg informasjon om tjenesten på en måte de forstår (språk, tolk, universell utforming)?",
+  "Tar vi imot både skriftlige og muntlige søknader, og dokumenterer vi disse?",
+  "Avviser vi ingen med begrunnelse om at de må oppsøke andre instanser dersom de har rett på tjenesten hos oss?",
+  // Vedtak og oppstart (4)
+  "Fattes det alltid skriftlig vedtak om råd og veiledning etter stl. § 17?",
+  "Angis det en frist for oppstart i vedtaket, tilpasset brukerens situasjon?",
+  "Starter vi tjenesten innen fristen som er satt i vedtaket?",
+  "Blir brukeren informert om klageadgang ved vedtaket?",
+  // Kartlegging og brukermedvirkning (4)
+  "Gjennomføres det systematisk kartlegging av inntekter, utgifter, gjeld og eiendeler?",
+  "Blir barns behov og utgifter kartlagt når bruker har forsørgeransvar?",
+  "Får bruker delta aktivt i kartleggingen og legge fram egen oppfatning av situasjonen?",
+  "Oppdateres kartleggingen når det skjer vesentlige endringer i brukerens situasjon?",
+  // Tiltak og oppfølging (4)
+  "Tilpasses tiltakene til brukerens faktiske behov og forutsetninger (nivå 0–3)?",
+  "Dokumenteres valgte tiltak med mål, begrunnelse og forventet effekt?",
+  "Følges tiltakene opp med evaluering underveis, og justeres ved behov?",
+  "Har brukeren medvirkning i valg og justering av tiltakene?",
+  // Dokumentasjon, styring og internkontroll (5)
+  "Fremgår tidspunkt for søknad tydelig i alle saker?",
+  "Er vedtak, notater og annen dokumentasjon sporbar og etterprøvbar?",
+  "Har vi skriftlige rutiner som beskriver tilgjengelighet, vedtak, oppstart, oppfølging og dokumentasjon?",
+  "Følges oppstartsdatoer og frister systematisk av ledelsen, med korrigering ved avvik?",
+  "Brukes erfaringer fra avvik/fristbrudd aktivt i forbedringsarbeid?"
+];
+
+/* === Blokker === */
+const blocks = {
+  "Tilgjengelighet": [0,1,2,3],
+  "Vedtak og oppstart": [4,5,6,7],
+  "Kartlegging og brukermedvirkning": [8,9,10,11],
+  "Tiltak og oppfølging": [12,13,14,15],
+  "Dokumentasjon, styring og internkontroll": [16,17,18,19,20]
+};
+
+let answers = [];
+let allAnswers = [];
+let resultChart = null;
+let blockCharts = {}; // for mini-pai
+
+function renderQuestions(){
+  const div=document.getElementById('questions');
+  div.innerHTML='';
+  questions.forEach((q,i)=>{
+    div.innerHTML+=`
+      <div class="question" id="q${i}">
+        <strong>${i+1}. ${q}</strong><br>
+        <button class="answer-btn answer-ja" onclick="selectAnswer(${i},'Ja',this)">Ja</button>
+        <button class="answer-btn answer-nei" onclick="selectAnswer(${i},'Nei',this)">Nei</button>
+        <button class="answer-btn answer-delvis" onclick="selectAnswer(${i},'Delvis',this)">Delvis</button>
+        <button class="answer-btn answer-irrelevant" onclick="selectAnswer(${i},'Ikke relevant',this)">Ikke relevant</button>
+      </div>`;
+  });
+}
+function selectAnswer(i,val,btn){
+  answers[i]=val;
+  document.querySelectorAll(`#q${i} .answer-btn`).forEach(b=>b.classList.remove('selected'));
+  btn.classList.add('selected');
+}
+function saveData(){
+  const username=document.getElementById('username').value||'Ukjent';
+  const userAnswers=questions.map((q,i)=>({question:q,answer:answers[i]||''}));
+  allAnswers.push({user:username,answers:userAnswers,timestamp:new Date().toISOString()});
+  renderUserList(); renderChartAndBlocks();
+  answers=[]; renderQuestions(); document.getElementById('username').value='';
+}
+function renderUserList(){
+  let html='<strong>Lagrede brukere:</strong><ul>';
+  for(let i=allAnswers.length-1;i>=0;i--){html+=`<li>${allAnswers[i].user}</li>`;}
+  html+='</ul>';
+  document.getElementById('userList').innerHTML=html;
+}
+function renderEmptyDashboard(){
+  const ctx=document.getElementById('resultChart').getContext('2d');
+  resultChart=new Chart(ctx,{type:'bar',
+    data:{labels:['Ja','Nei','Delvis','Ikke relevant'],
+    datasets:[{data:[0,0,0,0],backgroundColor:['#4caf50','#e53935','#fbc02d','#9e9e9e']}]},
+    options:{responsive:false}});
+  document.getElementById('allSummary').innerHTML='<em>Ingen data</em>';
+}
+function renderChartAndBlocks(){
+  const counts={Ja:0,Nei:0,Delvis:0,"Ikke relevant":0};
+  allAnswers.forEach(u=>u.answers.forEach(a=>{if(a.answer)counts[a.answer]++;}));
+  const ctx=document.getElementById('resultChart').getContext('2d');
+  if(resultChart) resultChart.destroy();
+  resultChart=new Chart(ctx,{type:'bar',
+    data:{labels:['Ja','Nei','Delvis','Ikke relevant'],
+    datasets:[{data:[counts.Ja,counts.Nei,counts.Delvis,counts["Ikke relevant"]],
+    backgroundColor:['#4caf50','#e53935','#fbc02d','#9e9e9e']}]},
+    options:{responsive:false}});
+
+  let html='<h4>Oppsummering per blokk (alle brukere)</h4>';
+  for(const [block,idxs] of Object.entries(blocks)){
+    let ja=0,nei=0,delvis=0,irrelevant=0;
+    allAnswers.forEach(u=>{
+      idxs.forEach(i=>{
+        if(u.answers[i].answer==='Ja')ja++;
+        if(u.answers[i].answer==='Nei')nei++;
+        if(u.answers[i].answer==='Delvis')delvis++;
+        if(u.answers[i].answer==='Ikke relevant')irrelevant++;
+      });
+    });
+    const total=ja+nei+delvis+irrelevant;
+    const canvasId = "pie_"+block.replace(/\s+/g,'_');
+    html+=`
+      <div class="block-row">
+        <canvas id="${canvasId}"></canvas>
+        <div><b>${block}:</b> Totalt ${total} (Ja:${ja}, Nei:${nei}, Delvis:${delvis}, Ikke relevant:${irrelevant})</div>
+      </div>
+    `;
+    setTimeout(()=>{
+      const ctx=document.getElementById(canvasId).getContext("2d");
+      if(blockCharts[canvasId]) blockCharts[canvasId].destroy();
+      blockCharts[canvasId]=new Chart(ctx,{
+        type:'doughnut',
+        data:{labels:["Ja","Nei","Delvis","Ikke relevant"],
+          datasets:[{data:[ja,nei,delvis,irrelevant],
+          backgroundColor:['#4caf50','#e53935','#fbc02d','#9e9e9e']}]},
+        options:{plugins:{legend:{display:false}},cutout:'50%'}
+      });
+    },50);
+  }
+  document.getElementById('allSummary').innerHTML=html;
+}
+function exportCSV(){
+  let csv="Bruker,Spørsmål,Svar\n";
+  allAnswers.forEach(u=>u.answers.forEach(a=>{csv+=`${u.user},"${a.question}",${a.answer}\n`;}));
+  const blob=new Blob([csv],{type:"text/csv"}); const link=document.createElement("a");
+  link.href=URL.createObjectURL(blob); link.download="resultater.csv"; link.click();
+}
+async function exportPDF(){
+  const {jsPDF}=window.jspdf; const element=document.getElementById("dashboard");
+  const canvas=await html2canvas(element,{scale:3}); const imgData=canvas.toDataURL("image/png");
+  const pdf=new jsPDF("p","mm","a4"); const marginLeft=20; const pdfWidth=pdf.internal.pageSize.getWidth()-marginLeft;
+  const pdfHeight=(canvas.height*pdfWidth)/canvas.width;
+  pdf.addImage(imgData,"PNG",marginLeft,10,pdfWidth,pdfHeight); pdf.save("resultater.pdf");
+}
+function exportJSON(){
+  const blob = new Blob([JSON.stringify(allAnswers,null,2)],{type:"application/json"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "resultater.json";
+  link.click();
+}
+function importJSON(event){
+  const file = event.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e=>{
+    try{
+      const data = JSON.parse(e.target.result);
+      if(Array.isArray(data)){
+        allAnswers = data;
+        renderUserList();
+        renderChartAndBlocks();
+        alert("JSON-data lastet inn ✅");
+      } else {
+        alert("Ugyldig JSON-format ❌");
+      }
+    } catch(err){
+      alert("Feil ved lesing av JSON: "+err);
+    }
+  };
+  reader.readAsText(file);
+}
+renderQuestions(); renderEmptyDashboard();
+</script>
+</body>
+</html>
